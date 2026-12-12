@@ -1,8 +1,18 @@
-# Fader
+<p align="center">
+  <img src="docs/icon.png" width="128" alt="Fader icon">
+</p>
 
-**English** · [简体中文](README.zh-CN.md)
+<h1 align="center">Fader</h1>
 
-A small menu bar app that sets the speaker volume of each Mac app separately.
+<p align="center">Set the volume of each Mac app separately, from the menu bar.</p>
+
+<p align="center">
+  <a href="https://github.com/Pama-Lee/Fader/releases/latest/download/Fader.dmg"><img src="docs/download-en.svg" height="48" alt="Download for macOS"></a>
+  &nbsp;
+  <a href="https://github.com/Pama-Lee/Fader/releases/latest/download/Fader.dmg"><img src="docs/download-zh.svg" height="48" alt="下载安装包"></a>
+</p>
+
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文（安装说明）</a></p>
 
 The problem it solves: you're on a video call that is too loud while your music is too quiet.
 Raising the system volume to hear the music makes the call even louder. With Fader, turn the
@@ -23,9 +33,11 @@ macOS 14.2 or later.
 
 ## Install
 
-**[Download Fader.dmg](https://github.com/Pama-Lee/Fader/releases/latest/download/Fader.dmg)**,
-open it and drag Fader into Applications. The app is signed with a Developer ID and notarized
-by Apple. Fader lives in the menu bar; it has no Dock icon.
+1. Click **Download for macOS** above to get `Fader.dmg`.
+2. Open it and drag **Fader** onto **Applications**.
+3. Open Fader from Applications. A slider icon appears in the menu bar (there is no Dock icon).
+
+The app is signed with a Developer ID and notarized by Apple, so it opens without warnings.
 
 ### Build from source
 

@@ -1,8 +1,16 @@
-# Fader
+<p align="center">
+  <img src="docs/icon.png" width="128" alt="Fader 图标">
+</p>
 
-[English](README.md) · **简体中文**
+<h1 align="center">Fader</h1>
 
-一个小小的菜单栏应用，给 Mac 上每个应用单独调扬声器音量。
+<p align="center">在菜单栏里给 Mac 上的每个应用单独调音量。</p>
+
+<p align="center">
+  <a href="https://github.com/Pama-Lee/Fader/releases/latest/download/Fader.dmg"><img src="docs/download-zh.svg" height="48" alt="下载安装包"></a>
+</p>
+
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
 
 它解决的问题：开着视频通话，对方声音太大，音乐又太小。调大系统音量听清音乐，通话就更吵了。
 有了 Fader，把通话拉到 40%，再把系统音量调大，两边都合适。
@@ -22,8 +30,11 @@ macOS 14.2 或更新。
 
 ## 安装
 
-**[下载 Fader.dmg](https://github.com/Pama-Lee/Fader/releases/latest/download/Fader.dmg)**，打开后把 Fader 拖进「应用程序」。
-安装包用 Developer ID 签名，并经过 Apple 公证。Fader 只在菜单栏显示，没有 Dock 图标。
+1. 点上面的「下载安装包」，会得到一个 `Fader.dmg`。
+2. 双击打开，把 **Fader** 拖到旁边的「应用程序」文件夹上。
+3. 在「应用程序」（或启动台）里打开 Fader。屏幕右上角菜单栏会出现一个推子图标，点它就能调音量。Fader 没有 Dock 图标。
+
+安装包用 Developer ID 签名，并经过 Apple 公证，打开时不会有「无法验证开发者」之类的提示。
 
 ### 从源码编译
 
