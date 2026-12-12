@@ -3,7 +3,8 @@ import CoreAudio
 import Foundation
 
 /// Keeps one TapEngine per app that is playing and has a non-default setting; apps at 100%
-/// are never tapped, so Fader stays out of the audio path until it's actually used.
+/// are left alone, so Fader stays out of the audio path until it's actually used. The one
+/// exception is a call: see `plannedGain`.
 @MainActor
 final class Mixer: ObservableObject {
     struct Setting: Codable, Equatable {
@@ -26,12 +27,14 @@ final class Mixer: ObservableObject {
     @Published private(set) var rows: [Row] = []
     @Published private(set) var outputName = ""
     @Published private(set) var permission = AudioCapturePermission.status()
+    /// Some app is playing and recording at once (a call), so macOS is likely ducking the rest.
+    @Published private(set) var callInProgress = false
 
     /// Keep a tap (and the row) this long after an app goes quiet, so gaps between
     /// tracks don't tear the tap down and rebuild it.
     static let quietGrace: TimeInterval = 8
 
-    private static let settingsKey = "appSettings.v1"
+    nonisolated static let settingsKey = "appSettings.v1"
     private var settings: [String: Setting]
     private var apps: [String: AudioApp] = [:]
     private var lastPlayed: [String: Date] = [:]
@@ -40,11 +43,13 @@ final class Mixer: ObservableObject {
     private var graceTimers: [String: DispatchWorkItem] = [:]
     private var watched: [AudioObjectID: [(AudioObjectPropertySelector, AudioObjectPropertyListenerBlock)]] = [:]
     private var knownPlaying: Set<AudioObjectID> = []
+    private var knownRecording: Set<AudioObjectID> = []
     private var pollTimer: Timer?
 
     /// Play/pause is announced on kAudioProcessPropertyIsRunning (any IO); IsRunningOutput itself
     /// never notifies (measured on macOS 27). Watch both, and poll as a backstop for an app whose
-    /// input keeps running while its output starts or stops (a call with the mic on).
+    /// output or input starts while the other is already running (answering a call after the
+    /// ringtone), which changes neither.
     private static let watchedSelectors = [kAudioProcessPropertyIsRunning, kAudioProcessPropertyIsRunningOutput]
     private static let pollInterval: TimeInterval = 3
     private var outputUID: String?
@@ -155,6 +160,7 @@ final class Mixer: ObservableObject {
 
         // Follow every process's play/pause.
         knownPlaying = Set(apps.values.flatMap(\.playingObjects))
+        knownRecording = Set(apps.values.flatMap(\.recordingObjects))
         let current = Set(apps.values.flatMap(\.processObjects))
         for object in current where watched[object] == nil {
             watched[object] = Self.watchedSelectors.map { ($0, observe(object, $0)) }
@@ -182,28 +188,48 @@ final class Mixer: ObservableObject {
         return Date().timeIntervalSince(last) < Self.quietGrace
     }
 
+    /// The gain Fader should apply to an app right now, or nil to leave the app alone.
+    ///
+    /// During a call, the calling app's voice processing makes macOS duck every other app by
+    /// ~15 dB, so music the user left at 100% suddenly plays at 18%. Fader's own playback is
+    /// exempt from that ducking (see TapEngine.exemptFromDucking), so while a call is going on,
+    /// every other playing app goes through Fader at its chosen level, 100% included.
+    nonisolated static func plannedGain(for app: AudioApp, setting: Setting, recent: Bool,
+                                        callInProgress: Bool) -> Float? {
+        guard app.isPlaying || recent else { return nil }
+        if !setting.isDefault { return setting.gain }
+        if callInProgress && !app.isInCall { return setting.gain }
+        return nil
+    }
+
+    private func plannedGain(_ key: String) -> Float? {
+        guard let app = apps[key] else { return nil }
+        return Self.plannedGain(for: app, setting: settings[key] ?? Setting(), recent: isRecent(key),
+                                callInProgress: callInProgress)
+    }
+
     private func reconcile() {
         for key in engines.keys where apps[key] == nil {
             destroyEngine(key)   // the app's processes are gone
         }
+        callInProgress = apps.values.contains(where: \.isInCall)
         for (key, app) in apps {
-            let setting = settings[key] ?? Setting()
-            if setting.isDefault || !(app.isPlaying || isRecent(key)) {
+            guard let gain = plannedGain(key) else {
                 if engines[key] != nil { scheduleGraceCheck(key) }
                 continue
             }
             if !app.isPlaying { scheduleGraceCheck(key) }
-            ensureEngine(app, setting)
+            ensureEngine(app, gain: gain)
         }
         publishRows()
     }
 
-    private func ensureEngine(_ app: AudioApp, _ setting: Setting) {
+    private func ensureEngine(_ app: AudioApp, gain: Float) {
         let key = app.key
         guard let uid = outputUID else { return }
         if let engine = engines[key] {
             if engine.deviceUID == uid && Set(engine.processObjects) == Set(app.processObjects) {
-                engine.gain = setting.gain
+                engine.gain = gain
                 return
             }
             // Device or membership changed: build the new tap first, then drop the old one,
@@ -217,7 +243,7 @@ final class Mixer: ObservableObject {
         if let problem = problems[key], problem.signature == signature { return }
         do {
             let engine = try TapEngine(processes: app.processObjects, deviceUID: uid,
-                                       gain: setting.gain, name: app.name)
+                                       gain: gain, name: app.name)
             engines[key]?.teardown()
             engines[key] = engine
             problems[key] = nil
@@ -235,11 +261,7 @@ final class Mixer: ObservableObject {
         let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.graceTimers[key] = nil
-            let setting = self.settings[key] ?? Setting()
-            let playing = self.apps[key]?.isPlaying ?? false
-            if setting.isDefault || !(playing || self.isRecent(key)) {
-                self.destroyEngine(key)
-            }
+            if self.plannedGain(key) == nil { self.destroyEngine(key) }
             self.publishRows()
         }
         graceTimers[key] = item
@@ -291,7 +313,9 @@ final class Mixer: ObservableObject {
     }
 
     private func pollPlaying() {
-        for object in watched.keys where CA.isRunningOutput(object) != knownPlaying.contains(object) {
+        for object in watched.keys
+        where CA.isRunningOutput(object) != knownPlaying.contains(object)
+            || CA.isRunningInput(object) != knownRecording.contains(object) {
             scheduleRefresh()
             return
         }

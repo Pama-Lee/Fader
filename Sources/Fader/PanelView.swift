@@ -44,7 +44,7 @@ struct PanelView: View {
 
             Divider()
             HStack {
-                Text("Apps at 100% bypass Fader")
+                Text(mixer.callInProgress ? "In a call · other apps keep their volume" : "Apps at 100% bypass Fader")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                 Spacer()

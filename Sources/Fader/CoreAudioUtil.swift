@@ -117,6 +117,10 @@ enum CA {
     static func isRunningOutput(_ object: AudioObjectID) -> Bool {
         ((try? read(object, kAudioProcessPropertyIsRunningOutput, initial: UInt32(0))) ?? 0) != 0
     }
+
+    static func isRunningInput(_ object: AudioObjectID) -> Bool {
+        ((try? read(object, kAudioProcessPropertyIsRunningInput, initial: UInt32(0))) ?? 0) != 0
+    }
 }
 
 extension AudioStreamBasicDescription {

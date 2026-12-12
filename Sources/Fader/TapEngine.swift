@@ -140,9 +140,30 @@ final class TapEngine {
             disableInputStreams(count: deviceInputStreams, ioProc: ioProcID)
         }
         try check(AudioDeviceStart(aggregateID, ioProcID), String(localized: "Start aggregate device"))
+        exemptFromDucking()
+    }
+
+    private typealias DuckFn = @convention(c) (AudioObjectID, Float32, UnsafePointer<AudioTimeStamp>?, Float32) -> OSStatus
+    private static let audioDeviceDuck: DuckFn? =
+        dlsym(UnsafeMutableRawPointer(bitPattern: -2), "AudioDeviceDuck").map { unsafeBitCast($0, to: DuckFn.self) }
+
+    /// During a call, the calling app's voice processing ducks every other client of the output
+    /// device by ~15 dB, and that includes us: an app played through Fader would suddenly drop
+    /// 15 dB below where it was at 100%. coreaudiod exempts clients that are themselves ducking,
+    /// so register as one at a level nobody can hear (−0.0009 dB). Level 1.0 would count as
+    /// "not ducking" and not exempt us.
+    private func exemptFromDucking() {
+        guard let duck = Self.audioDeviceDuck else {
+            notes.append("AudioDeviceDuck unavailable; playback may be ducked during calls")
+            return
+        }
+        let status = duck(aggregateID, 0.9999, nil, 0)
+        if status != noErr { notes.append("AudioDeviceDuck failed (\(fourCC(status)))") }
     }
 
     private func stopAggregate() {
+        // No un-duck (level 1) here: coreaudiod keeps the ducking state per process, so it would
+        // also drop the exemption of every other engine still running. It goes with the device.
         if aggregateID != kAudioObjectUnknown {
             if let ioProcID {
                 AudioDeviceStop(aggregateID, ioProcID)

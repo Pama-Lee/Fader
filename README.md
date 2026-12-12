@@ -24,7 +24,9 @@ call down to 40%, turn the system volume up, and both sound right.
 - Remembers each app's setting and applies it the next time that app plays
 - Follows the default output device (plug in headphones and it keeps working)
 - No audio driver or kernel extension: it uses Core Audio process taps (macOS 14.2+)
-- Apps at 100% are never touched; Fader only sits in the audio path of apps you turned down
+- Apps at 100% are left alone; Fader only sits in the audio path of apps you turned down
+- Calls don't bury your music: during a FaceTime or WeChat call macOS turns every other app
+  down by about 15 dB, and Fader keeps them at the level you chose instead
 - English, 简体中文, 繁體中文, 日本語
 
 ## Requirements
@@ -78,6 +80,12 @@ For every app you turn down, Fader:
 The tap only exists while the app is playing (plus 8 seconds, so gaps between tracks don't
 rebuild it). Private taps and aggregate devices belong to Fader's process: when Fader quits,
 is killed or crashes, macOS removes them and every app plays at its normal volume again.
+
+**Calls.** An app that uses voice processing (FaceTime, WeChat and most call apps) makes macOS
+duck every other client of the output device to about 18% (−15 dB). Fader's playback would be
+ducked too, so it registers itself as a ducker at an inaudible level (−0.0009 dB), which
+exempts it. While some app is playing and recording at once, Fader also carries the other
+playing apps, including those at 100%, so they keep their level for the length of the call.
 
 Settings are stored per bundle ID: `defaults read dev.fader.app appSettings.v1`.
 

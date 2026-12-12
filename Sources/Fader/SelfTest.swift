@@ -97,11 +97,19 @@ enum SelfTest {
         mixer.shutdown()
     }
 
+    /// ▶ playing, ● recording; "→ gain" is what the running app would apply (saved settings).
     private static func list() {
         let apps = AppCatalog.snapshot(excluding: getpid())
+        let saved = UserDefaults.standard.data(forKey: Mixer.settingsKey)
+            .flatMap { try? JSONDecoder().decode([String: Mixer.Setting].self, from: $0) } ?? [:]
+        let inCall = apps.values.contains(where: \.isInCall)
+        print("call in progress: \(inCall)")
         for app in apps.values.sorted(by: { $0.key < $1.key }) {
             let pids = app.processObjects.compactMap { CA.pid(ofProcess: $0) }.map(String.init).joined(separator: ",")
-            print("\(app.isPlaying ? "▶" : " ") \(app.key)  \"\(app.name)\"  pids=\(pids)")
+            let gain = Mixer.plannedGain(for: app, setting: saved[app.key] ?? Mixer.Setting(), recent: false,
+                                         callInProgress: inCall)
+            print("\(app.isPlaying ? "▶" : " ")\(app.recordingObjects.isEmpty ? " " : "●") \(app.key)  \"\(app.name)\"  pids=\(pids)"
+                  + (gain.map { "  → gain \($0)" } ?? ""))
         }
     }
 

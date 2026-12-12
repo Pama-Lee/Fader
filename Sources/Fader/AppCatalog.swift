@@ -9,7 +9,11 @@ struct AudioApp {
     var processObjects: [AudioObjectID]
     /// The members whose output is running right now.
     var playingObjects: Set<AudioObjectID>
+    /// The members whose input (microphone) is running right now.
+    var recordingObjects: Set<AudioObjectID>
     var isPlaying: Bool { !playingObjects.isEmpty }
+    /// Playing and recording at once: a call (or anything else using voice processing).
+    var isInCall: Bool { isPlaying && !recordingObjects.isEmpty }
 }
 
 enum AppCatalog {
@@ -40,11 +44,14 @@ enum AppCatalog {
                                              audioBundleID: CA.bundleID(ofProcess: object),
                                              regularApps: regularApps)
             let playing: Set<AudioObjectID> = CA.isRunningOutput(object) ? [object] : []
+            let recording: Set<AudioObjectID> = CA.isRunningInput(object) ? [object] : []
             if apps[key] == nil {
-                apps[key] = AudioApp(key: key, name: name, icon: icon, processObjects: [object], playingObjects: playing)
+                apps[key] = AudioApp(key: key, name: name, icon: icon, processObjects: [object],
+                                     playingObjects: playing, recordingObjects: recording)
             } else {
                 apps[key]!.processObjects.append(object)
                 apps[key]!.playingObjects.formUnion(playing)
+                apps[key]!.recordingObjects.formUnion(recording)
             }
         }
         return apps
