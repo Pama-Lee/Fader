@@ -74,6 +74,14 @@ final class Mixer: ObservableObject {
         pollTimer = timer
     }
 
+    /// Fixed rows for README screenshots (`--snapshot F.png --demo`): no listeners, no taps.
+    init(demoRows: [Row], outputName: String) {
+        settings = [:]
+        rows = demoRows
+        self.outputName = outputName
+        permission = .authorized
+    }
+
     // MARK: user actions
 
     func setVolume(_ volume: Double, for key: String) {
@@ -164,7 +172,7 @@ final class Mixer: ObservableObject {
             outputName = CA.name(device) ?? ""
         } else {
             outputUID = nil
-            outputName = "没有输出设备"
+            outputName = String(localized: "No output device")
         }
         reconcile()
     }
@@ -275,7 +283,7 @@ final class Mixer: ObservableObject {
                 let setting = settings[app.key] ?? Setting()
                 var problem = problems[app.key]?.message
                 if problem == nil, !setting.isDefault, permission == .denied {
-                    problem = "没有「系统音频录制」权限，音量没生效"
+                    problem = String(localized: "No permission to record system audio, volume not applied")
                 }
                 return Row(id: app.key, name: app.name, icon: app.icon,
                            volume: setting.volume, muted: setting.muted, problem: problem)

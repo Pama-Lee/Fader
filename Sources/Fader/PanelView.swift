@@ -7,7 +7,7 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("应用音量").font(.headline)
+                Text("App Volume").font(.headline)
                 Spacer()
                 Label(mixer.outputName, systemImage: "speaker.wave.2")
                     .font(.caption)
@@ -17,11 +17,11 @@ struct PanelView: View {
 
             if mixer.permission == .denied {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Fader 没有「系统音频录制」权限，调了也不会生效。")
+                    Text("Fader doesn't have permission to record system audio, so volume changes won't apply.")
                         .font(.caption)
                     HStack {
-                        Button("打开系统设置") { mixer.openPrivacySettings() }
-                        Button("我已打开") { mixer.recheckPermission() }
+                        Button("Open System Settings") { mixer.openPrivacySettings() }
+                        Button("I've Turned It On") { mixer.recheckPermission() }
                     }
                     .controlSize(.small)
                 }
@@ -31,7 +31,7 @@ struct PanelView: View {
             }
 
             if mixer.rows.isEmpty {
-                Text("现在没有应用在出声")
+                Text("No apps are playing sound")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
@@ -44,11 +44,11 @@ struct PanelView: View {
 
             Divider()
             HStack {
-                Text("调到 100% 就不经过 Fader")
+                Text("Apps at 100% bypass Fader")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                 Spacer()
-                Button("退出") { NSApp.terminate(nil) }
+                Button("Quit") { NSApp.terminate(nil) }
                     .controlSize(.small)
             }
         }
@@ -70,7 +70,7 @@ private struct AppRowView: View {
                 HStack {
                     Text(row.name).lineLimit(1)
                     Spacer()
-                    Text(row.muted ? "静音" : "\(Int((row.volume * 100).rounded()))%")
+                    (row.muted ? Text("Muted") : Text(verbatim: "\(Int((row.volume * 100).rounded()))%"))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -83,7 +83,7 @@ private struct AppRowView: View {
                             .foregroundStyle(row.muted ? Color.red : Color.secondary)
                     }
                     .buttonStyle(.borderless)
-                    .help(row.muted ? "取消静音" : "静音")
+                    .help(row.muted ? Text("Unmute") : Text("Mute"))
                     Slider(value: Binding(get: { row.volume },
                                           set: { mixer.setVolume($0, for: row.id) }),
                            in: 0...1)

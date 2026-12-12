@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>zh-Hans</string>
+		<string>zh-Hant</string>
+		<string>ja</string>
+	</array>
 	<key>CFBundleName</key><string>Fader</string>
 	<key>CFBundleDisplayName</key><string>Fader</string>
 	<key>CFBundleIdentifier</key><string>dev.fader.app</string>
@@ -14,6 +22,6 @@
 	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
 	<key>LSUIElement</key><true/>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSAudioCaptureUsageDescription</key><string>Fader 需要读取各个应用的声音，才能单独调整它们的音量。声音只在本机处理，不会录下或发送出去。</string>
+	<key>NSAudioCaptureUsageDescription</key><string>Fader reads each app's audio so it can change that app's volume. Audio is processed on this Mac only and is never recorded or sent anywhere.</string>
 </dict>
 </plist>

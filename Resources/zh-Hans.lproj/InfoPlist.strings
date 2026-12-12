@@ -1,0 +1,1 @@
+"NSAudioCaptureUsageDescription" = "Fader 需要读取各个应用的声音，才能单独调整它们的音量。声音只在这台 Mac 上处理，不会录下或发送出去。";

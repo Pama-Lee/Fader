@@ -56,10 +56,10 @@ final class TapEngine {
         description.name = name
         // Every stored property is set by now, so if anything below throws, deinit runs and
         // tears down whatever was created.
-        try check(AudioHardwareCreateProcessTap(description, &tapID), "创建 process tap")
+        try check(AudioHardwareCreateProcessTap(description, &tapID), String(localized: "Create process tap"))
         let format = try CA.read(tapID, kAudioTapPropertyFormat, initial: AudioStreamBasicDescription())
         notes.append("tap: \(format.summary)")
-        guard format.isFloat32 else { throw CAError(status: -1, what: "tap 格式不是 32 位浮点") }
+        guard format.isFloat32 else { throw CAError(status: -1, what: String(localized: "Tap format isn't 32-bit float")) }
         try startAggregate(name: name)
     }
 
@@ -99,7 +99,7 @@ final class TapEngine {
 
     private func startAggregate(name: String) throws {
         guard let device = CA.device(forUID: deviceUID) else {
-            throw CAError(status: -1, what: "找不到输出设备 \(deviceUID)")
+            throw CAError(status: -1, what: String(localized: "Output device not found: \(deviceUID)"))
         }
         let description: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Fader · \(name)",
@@ -114,32 +114,32 @@ final class TapEngine {
                 kAudioSubTapUIDKey: tapUUID.uuidString,
             ]],
         ]
-        try check(AudioHardwareCreateAggregateDevice(description as CFDictionary, &aggregateID), "创建聚合设备")
+        try check(AudioHardwareCreateAggregateDevice(description as CFDictionary, &aggregateID), String(localized: "Create aggregate device"))
 
         let outStreams = CA.streams(aggregateID, scope: kAudioObjectPropertyScopeOutput)
         for stream in outStreams {
             guard let f = CA.virtualFormat(stream), f.isFloat32 else {
-                throw CAError(status: -1, what: "输出设备格式不是 32 位浮点")
+                throw CAError(status: -1, what: String(localized: "Output device format isn't 32-bit float"))
             }
         }
-        guard !outStreams.isEmpty else { throw CAError(status: -1, what: "输出设备没有输出流") }
+        guard !outStreams.isEmpty else { throw CAError(status: -1, what: String(localized: "Output device has no output streams")) }
 
         // An aggregate carries the sub-device's inputs too (a headset's mic). Those come first;
         // switch them off for our IOProc so we never open a microphone.
         let deviceInputStreams = CA.streams(device, scope: kAudioObjectPropertyScopeInput).count
         let aggregateInputStreams = CA.streams(aggregateID, scope: kAudioObjectPropertyScopeInput).count
         state.pointee.skipInputBuffers = deviceInputStreams
-        notes.append("聚合设备：输入流 \(aggregateInputStreams)（其中设备自带 \(deviceInputStreams)），输出流 \(outStreams.count)")
+        notes.append("aggregate: \(aggregateInputStreams) input streams (\(deviceInputStreams) from the device), \(outStreams.count) output streams")
 
         let st = state
         try check(AudioDeviceCreateIOProcIDWithBlock(&ioProcID, aggregateID, nil) { _, inData, _, outData, _ in
             TapEngine.render(st, inData, outData)
-        }, "创建 IOProc")
+        }, String(localized: "Create IOProc"))
 
         if deviceInputStreams > 0, let ioProcID {
             disableInputStreams(count: deviceInputStreams, ioProc: ioProcID)
         }
-        try check(AudioDeviceStart(aggregateID, ioProcID), "启动聚合设备")
+        try check(AudioDeviceStart(aggregateID, ioProcID), String(localized: "Start aggregate device"))
     }
 
     private func stopAggregate() {
@@ -159,7 +159,7 @@ final class TapEngine {
         var address = propAddress(kAudioDevicePropertyIOProcStreamUsage, kAudioObjectPropertyScopeInput)
         var size: UInt32 = 0
         guard AudioObjectGetPropertyDataSize(aggregateID, &address, 0, nil, &size) == noErr, size >= 16 else {
-            notes.append("读不到输入流用量，未关闭设备自带输入")
+            notes.append("could not read IOProc stream usage; device inputs left on")
             return
         }
         let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 8)
@@ -167,7 +167,7 @@ final class TapEngine {
         raw.initializeMemory(as: UInt8.self, repeating: 0, count: Int(size))
         raw.storeBytes(of: unsafeBitCast(ioProc, to: UnsafeMutableRawPointer.self), as: UnsafeMutableRawPointer.self)
         guard AudioObjectGetPropertyData(aggregateID, &address, 0, nil, &size, raw) == noErr else {
-            notes.append("读不到输入流用量，未关闭设备自带输入")
+            notes.append("could not read IOProc stream usage; device inputs left on")
             return
         }
         let n = Int(raw.load(fromByteOffset: 8, as: UInt32.self))
@@ -175,7 +175,7 @@ final class TapEngine {
             raw.storeBytes(of: UInt32(0), toByteOffset: 12 + 4 * i, as: UInt32.self)
         }
         let status = AudioObjectSetPropertyData(aggregateID, &address, 0, nil, size, raw)
-        notes.append("关闭设备自带输入流 \(min(n, count))/\(n)：\(status == noErr ? "成功" : fourCC(status))")
+        notes.append("disabled device input streams \(min(n, count))/\(n): \(status == noErr ? "ok" : fourCC(status))")
     }
 
     // MARK: real-time render (IO thread: no locks, no allocation)

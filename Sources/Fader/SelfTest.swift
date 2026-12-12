@@ -10,12 +10,13 @@ import SwiftUI
 ///   --selftest --pid N --out F              tap N, step the gain, write measurements to F (JSON)
 ///   --hold --pid N --gain G --out F         tap N at gain G until killed
 ///   --probe --pid N --seconds S --out F     measure what N contributes to the output mix
-///   --snapshot F.png                        run the real Mixer for 2 s and render the panel
+///   --snapshot F.png [--demo]               run the real Mixer for 2 s (or fixed demo rows)
+///                                           and render the panel
 enum SelfTest {
     static func handle(_ args: [String]) -> Bool {
         if args.contains("--list") { list(); return true }
         if let path = value("--snapshot", args) {
-            MainActor.assumeIsolated { snapshot(to: URL(fileURLWithPath: path)) }
+            MainActor.assumeIsolated { snapshot(to: URL(fileURLWithPath: path), demo: args.contains("--demo")) }
             return true
         }
         let out = value("--out", args).map { URL(fileURLWithPath: $0) }
@@ -56,11 +57,34 @@ enum SelfTest {
     // MARK: modes
 
     @MainActor
-    private static func snapshot(to url: URL) {
+    private static func demoMixer() -> Mixer {
+        func row(_ bundleID: String, _ volume: Double, muted: Bool = false) -> Mixer.Row? {
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+            let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+            return Mixer.Row(id: bundleID, name: name, icon: NSWorkspace.shared.icon(forFile: url.path),
+                             volume: volume, muted: muted, problem: nil)
+        }
+        let speakers: String
+        switch Bundle.main.preferredLocalizations.first ?? "en" {
+        case "zh-Hans": speakers = "MacBook Pro 扬声器"
+        case "zh-Hant": speakers = "MacBook Pro 揚聲器"
+        case "ja": speakers = "MacBook Pro のスピーカー"
+        default: speakers = "MacBook Pro Speakers"
+        }
+        return Mixer(demoRows: [
+            row("com.apple.FaceTime", 0.55),
+            row("com.apple.Music", 1),
+            row("com.apple.Safari", 0.8, muted: true),
+        ].compactMap { $0 }, outputName: speakers)
+    }
+
+    @MainActor
+    private static func snapshot(to url: URL, demo: Bool) {
         _ = NSApplication.shared
-        let mixer = Mixer()
-        wait(2)
-        let view = NSHostingView(rootView: PanelView(mixer: mixer))
+        let mixer = demo ? demoMixer() : Mixer()
+        if !demo { wait(2) }
+        let view = NSHostingView(rootView: PanelView(mixer: mixer)
+            .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 12)))
         view.frame = NSRect(origin: .zero, size: view.fittingSize)
         let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = view
@@ -77,7 +101,7 @@ enum SelfTest {
         let apps = AppCatalog.snapshot(excluding: getpid())
         for app in apps.values.sorted(by: { $0.key < $1.key }) {
             let pids = app.processObjects.compactMap { CA.pid(ofProcess: $0) }.map(String.init).joined(separator: ",")
-            print("\(app.isPlaying ? "▶" : " ") \(app.key)  「\(app.name)」  pids=\(pids)")
+            print("\(app.isPlaying ? "▶" : " ") \(app.key)  \"\(app.name)\"  pids=\(pids)")
         }
     }
 

@@ -4,7 +4,7 @@ import Foundation
 struct CAError: Error, CustomStringConvertible {
     let status: OSStatus
     let what: String
-    var description: String { "\(what) 失败 (\(fourCC(status)))" }
+    var description: String { String(localized: "\(what) failed (\(fourCC(status)))") }
 }
 
 func fourCC(_ status: OSStatus) -> String {
@@ -36,7 +36,7 @@ enum CA {
         var value = initial
         var size = UInt32(MemoryLayout<T>.size)
         try check(AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value),
-                  "读取属性 \(fourCC(OSStatus(bitPattern: selector)))")
+                  String(localized: "Read property \(fourCC(OSStatus(bitPattern: selector)))"))
         return value
     }
 
@@ -46,12 +46,12 @@ enum CA {
         var address = propAddress(selector, scope)
         var size: UInt32 = 0
         try check(AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size),
-                  "读取属性大小 \(fourCC(OSStatus(bitPattern: selector)))")
+                  String(localized: "Read property size \(fourCC(OSStatus(bitPattern: selector)))"))
         let count = Int(size) / MemoryLayout<T>.stride
         if count == 0 { return [] }
         var array = [T](repeating: zero, count: count)
         try check(AudioObjectGetPropertyData(object, &address, 0, nil, &size, &array),
-                  "读取属性 \(fourCC(OSStatus(bitPattern: selector)))")
+                  String(localized: "Read property \(fourCC(OSStatus(bitPattern: selector)))"))
         return Array(array.prefix(Int(size) / MemoryLayout<T>.stride))
     }
 

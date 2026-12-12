@@ -1,0 +1,86 @@
+# Fader
+
+[English](README.md) · **简体中文**
+
+一个小小的菜单栏应用，给 Mac 上每个应用单独调扬声器音量。
+
+它解决的问题：开着视频通话，对方声音太大，音乐又太小。调大系统音量听清音乐，通话就更吵了。
+有了 Fader，把通话拉到 40%，再把系统音量调大，两边都合适。
+
+<p align="center"><img src="docs/panel-zh-Hans.png" width="360" alt="Fader 面板"></p>
+
+- 每个正在出声的应用一行：音量滑块和静音按钮
+- 按应用记住设置，下次这个应用出声时自动套用
+- 跟随默认输出设备（插上耳机照样生效）
+- 不装驱动、不装内核扩展：用的是 Core Audio process tap（macOS 14.2+）
+- 100% 的应用完全不经过 Fader，只有被你调低的应用才会被处理
+- 界面支持 English、简体中文、繁體中文、日本語
+
+## 环境要求
+
+- macOS 14.2 或更新
+- 编译需要 Xcode 26 / Swift 6.2 命令行工具
+
+## 安装
+
+```bash
+git clone https://github.com/Pama-Lee/Fader.git
+cd Fader
+scripts/build-app.sh --install   # 编译、签名、拷到 /Applications 并启动
+```
+
+不加 `--install` 只会生成 `dist/Fader.app`。
+
+脚本会优先用你钥匙串里的 "Apple Development" 证书签名，没有就用 ad hoc 签名。
+ad hoc 签名的话，每次重新编译后系统可能会再问一次权限。
+
+### 权限
+
+第一次把某个应用调低时，系统会问是否允许 Fader 录制系统音频。Fader 要靠这个权限读取应用的声音、
+再用更低的音量放出来。声音只在你的 Mac 上处理，不会录下或发送出去。
+
+如果点了拒绝：系统设置 → 隐私与安全性 → 录屏与系统录音 → 打开 Fader，再在 Fader 面板里点「我已打开」。
+
+## 原理
+
+对每个被调低的应用，Fader 会：
+
+1. 给这个应用的所有音频进程建一个 process tap（浏览器渲染进程、WebKit GPU 进程这类 helper 会归到启动它们的应用名下），
+   模式是 `mutedWhenTapped`，Fader 读取期间应用自己的输出被静音；
+2. 建一个私有聚合设备，把 tap 和当前默认输出设备组合起来；
+3. 在设备的 IO 回调里把 tap 的声音乘上增益写到输出。增益是滑块值的平方，所以 50% ≈ −12 dB。
+
+只有应用在出声时才会建 tap（停下后再保留 8 秒，免得切歌时反复重建）。私有 tap 和聚合设备属于 Fader
+自己的进程：Fader 退出、被杀或崩溃时，系统会把它们一起删掉，所有应用都恢复正常音量。
+
+设置按 bundle ID 保存：`defaults read dev.fader.app appSettings.v1`。
+
+## 已知限制
+
+- 应用**刚开始**出声时，最开始约 0.1 秒是原音量，之后才被压下来。
+- 切换输出设备时，tap 换到新设备会有一下短暂的切换声。
+- 多声道输出设备只用前两个声道。
+- 还没在自带麦克风的输出设备上测过（AirPods、USB 耳机）。Fader 会在自己的 IO 回调里关掉设备的输入流，
+  按理不会打开麦克风。
+- 默认输出是聚合设备或多输出设备时不支持。
+
+## 诊断
+
+用 `open -n dist/Fader.app --args …` 运行，这样权限检查针对的是 Fader 而不是你的终端：
+
+| 参数 | 作用 |
+| --- | --- |
+| `--list` | 列出所有有 Core Audio 进程的应用和进程分组（不建 tap；直接运行可执行文件也可以） |
+| `--selftest --pid N --out f.json` | 只 tap 进程 N，增益依次取 1 / 0.5 / 0.25 / 0 / 1，记录输入输出 RMS |
+| `--hold --pid N --gain G --out f.json` | 一直以增益 G tap 进程 N，直到被杀（测崩溃恢复） |
+| `--snapshot f.png [--demo]` | 把面板渲染成图片（真实应用，或固定的演示数据） |
+
+查看进程什么时候被静音、什么时候恢复：
+
+```bash
+log show --last 5m --predicate 'process == "coreaudiod" AND eventMessage CONTAINS "Muter"'
+```
+
+## 许可证
+
+[MIT](LICENSE)

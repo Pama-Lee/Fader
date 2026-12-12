@@ -1,0 +1,1 @@
+"NSAudioCaptureUsageDescription" = "Fader はアプリごとの音量を調整するために、各アプリの音声を読み取ります。音声はこの Mac の中だけで処理され、録音や送信は行いません。";
