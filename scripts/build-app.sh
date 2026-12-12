@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build Fader.app (release), sign it, and optionally install it.
+# Build Fader.app (release, universal: Apple silicon + Intel), sign it, and optionally install it.
 #   scripts/build-app.sh            → dist/Fader.app
 #   scripts/build-app.sh --install  → also copy to /Applications and (re)start it.
 set -euo pipefail
@@ -22,14 +22,19 @@ if [[ ! -f Resources/AppIcon.icns ]]; then
   rm -rf "$tmp"
 fi
 
-echo "→ swift build (release)"
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)"
+# One build per architecture, joined with lipo. (A single `swift build --arch arm64 --arch x86_64`
+# needs full Xcode; this works with the command line tools alone.)
+SLICES=()
+for arch in arm64 x86_64; do
+  echo "→ swift build (release, $arch)"
+  swift build -c release --arch "$arch"
+  SLICES+=("$(swift build -c release --arch "$arch" --show-bin-path)/Fader")
+done
 
 echo "→ assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN/Fader" "$APP/Contents/MacOS/"
+lipo -create "${SLICES[@]}" -output "$APP/Contents/MacOS/Fader"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 cp -R Resources/*.lproj "$APP/Contents/Resources/"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" Resources/Info.plist > "$APP/Contents/Info.plist"

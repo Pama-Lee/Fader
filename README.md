@@ -32,7 +32,7 @@ call down to 40%, turn the system volume up, and both sound right.
 
 ## Requirements
 
-macOS 14.2 or later.
+macOS 14.2 or later, on Apple silicon or Intel (the app is universal).
 
 ## Install
 
@@ -66,7 +66,8 @@ cd Fader
 scripts/build-app.sh --install   # builds, signs, copies to /Applications and starts it
 ```
 
-`scripts/build-app.sh` without `--install` only builds `dist/Fader.app`.
+`scripts/build-app.sh` without `--install` only builds `dist/Fader.app`. The app is built for
+Apple silicon and Intel and joined with `lipo`.
 
 The script signs with your "Apple Development" certificate if you have one, otherwise ad hoc.
 With an ad hoc signature macOS may ask for the permission again after every rebuild.
@@ -109,6 +110,7 @@ Settings are stored per bundle ID: `defaults read dev.fader.app appSettings.v1`.
 - When an app *starts* playing, its first ~0.1 s plays at full volume before the tap kicks in.
 - Switching the output device causes a brief glitch while the tap moves to the new device.
 - Only the first two channels of a multichannel output device are used.
+- The Intel half of the app has only been tested under Rosetta, not on an Intel Mac.
 - Not yet tested with output devices that also have inputs (AirPods, USB headsets). Fader
   switches off the device's input streams for its own IO callback, so it should not open the
   microphone.

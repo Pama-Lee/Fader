@@ -28,7 +28,7 @@
 
 ## 环境要求
 
-macOS 14.2 或更新。
+macOS 14.2 或更新，Apple 芯片和 Intel 的 Mac 都支持（通用应用）。
 
 ## 安装
 
@@ -59,7 +59,7 @@ cd Fader
 scripts/build-app.sh --install   # 编译、签名、拷到 /Applications 并启动
 ```
 
-不加 `--install` 只会生成 `dist/Fader.app`。
+不加 `--install` 只会生成 `dist/Fader.app`。应用会分别为 Apple 芯片和 Intel 编译，再用 `lipo` 合成通用版。
 
 脚本会优先用你钥匙串里的 "Apple Development" 证书签名，没有就用 ad hoc 签名。
 ad hoc 签名的话，每次重新编译后系统可能会再问一次权限。
@@ -96,6 +96,7 @@ Fader 自己放出来的声音本来也会被压低，所以 Fader 把自己登�
 - 应用**刚开始**出声时，最开始约 0.1 秒是原音量，之后才被压下来。
 - 切换输出设备时，tap 换到新设备会有一下短暂的切换声。
 - 多声道输出设备只用前两个声道。
+- Intel 版本目前只在 Rosetta 下测过，还没在 Intel Mac 上实测。
 - 还没在自带麦克风的输出设备上测过（AirPods、USB 耳机）。Fader 会在自己的 IO 回调里关掉设备的输入流，
   按理不会打开麦克风。
 - 默认输出是聚合设备或多输出设备时不支持。
