@@ -18,10 +18,16 @@
 
 ## 环境要求
 
-- macOS 14.2 或更新
-- 编译需要 Xcode 26 / Swift 6.2 命令行工具
+macOS 14.2 或更新。
 
 ## 安装
+
+**[下载 Fader.dmg](https://github.com/Pama-Lee/Fader/releases/latest/download/Fader.dmg)**，打开后把 Fader 拖进「应用程序」。
+安装包用 Developer ID 签名，并经过 Apple 公证。Fader 只在菜单栏显示，没有 Dock 图标。
+
+### 从源码编译
+
+需要 Xcode 26 / Swift 6.2 命令行工具。
 
 ```bash
 git clone https://github.com/Pama-Lee/Fader.git
@@ -33,6 +39,7 @@ scripts/build-app.sh --install   # 编译、签名、拷到 /Applications 并启
 
 脚本会优先用你钥匙串里的 "Apple Development" 证书签名，没有就用 ad hoc 签名。
 ad hoc 签名的话，每次重新编译后系统可能会再问一次权限。
+`NOTARY_PROFILE=<profile> scripts/release.sh` 会生成签名并公证过的磁盘映像。
 
 ### 权限
 

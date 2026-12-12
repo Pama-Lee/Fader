@@ -19,10 +19,17 @@ call down to 40%, turn the system volume up, and both sound right.
 
 ## Requirements
 
-- macOS 14.2 or later
-- To build: Xcode 26 / Swift 6.2 command line tools
+macOS 14.2 or later.
 
 ## Install
+
+**[Download Fader.dmg](https://github.com/Pama-Lee/Fader/releases/latest/download/Fader.dmg)**,
+open it and drag Fader into Applications. The app is signed with a Developer ID and notarized
+by Apple. Fader lives in the menu bar; it has no Dock icon.
+
+### Build from source
+
+Needs Xcode 26 / the Swift 6.2 command line tools.
 
 ```bash
 git clone https://github.com/Pama-Lee/Fader.git
@@ -34,6 +41,7 @@ scripts/build-app.sh --install   # builds, signs, copies to /Applications and st
 
 The script signs with your "Apple Development" certificate if you have one, otherwise ad hoc.
 With an ad hoc signature macOS may ask for the permission again after every rebuild.
+`NOTARY_PROFILE=<profile> scripts/release.sh` builds the signed and notarized disk image.
 
 ### Permission
 

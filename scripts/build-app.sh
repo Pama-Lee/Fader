@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION="0.1.0"
+VERSION="$(cat VERSION)"
 BUILD="$(date +%Y%m%d%H%M)"
 APP="dist/Fader.app"
 
@@ -35,11 +35,19 @@ cp -R Resources/*.lproj "$APP/Contents/Resources/"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" Resources/Info.plist > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-# A stable identity keeps the "System Audio Recording" grant across rebuilds.
-IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/ {print $2; exit}')"
-IDENTITY="${IDENTITY:--}"
-echo "→ signing (${IDENTITY:0:30}…)"
-codesign --force --sign "$IDENTITY" "$APP"
+# A stable identity keeps the "System Audio Recording" grant across rebuilds. SIGN_IDENTITY
+# overrides it (scripts/release.sh passes "Developer ID Application").
+IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null \
+  | awk -F'"' -v want="${SIGN_IDENTITY:-Apple Development}" 'index($2, want) == 1 {print $2; exit}')"
+SIGN=(codesign --force --options runtime)
+if [[ -z "$IDENTITY" ]]; then
+  [[ -n "${SIGN_IDENTITY:-}" ]] && { echo "✗ no \"$SIGN_IDENTITY\" certificate in the keychain" >&2; exit 1; }
+  IDENTITY="-"
+elif [[ "$IDENTITY" == "Developer ID"* ]]; then
+  SIGN+=(--timestamp)
+fi
+echo "→ signing (${IDENTITY:0:40}…)"
+"${SIGN[@]}" --sign "$IDENTITY" "$APP"
 codesign --verify --strict "$APP"
 
 if [[ "${1:-}" == "--install" ]]; then
