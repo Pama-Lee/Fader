@@ -38,7 +38,15 @@ final class Mixer: ObservableObject {
     private var engines: [String: TapEngine] = [:]
     private var problems: [String: (signature: String, message: String)] = [:]
     private var graceTimers: [String: DispatchWorkItem] = [:]
-    private var watched: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
+    private var watched: [AudioObjectID: [(AudioObjectPropertySelector, AudioObjectPropertyListenerBlock)]] = [:]
+    private var knownPlaying: Set<AudioObjectID> = []
+    private var pollTimer: Timer?
+
+    /// Play/pause is announced on kAudioProcessPropertyIsRunning (any IO); IsRunningOutput itself
+    /// never notifies (measured on macOS 27). Watch both, and poll as a backstop for an app whose
+    /// input keeps running while its output starts or stops (a call with the mic on).
+    private static let watchedSelectors = [kAudioProcessPropertyIsRunning, kAudioProcessPropertyIsRunningOutput]
+    private static let pollInterval: TimeInterval = 3
     private var outputUID: String?
     private var requestingPermission = false
     private var lastPermissionCheck: Date?
@@ -59,6 +67,11 @@ final class Mixer: ObservableObject {
             self?.watched.removeAll()
         }
         refresh()
+        let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pollPlaying() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pollTimer = timer
     }
 
     // MARK: user actions
@@ -111,7 +124,7 @@ final class Mixer: ObservableObject {
     private func scheduleRefresh() {
         guard !refreshScheduled else { return }
         refreshScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self] in
             guard let self else { return }
             self.refreshScheduled = false
             self.refresh()
@@ -132,14 +145,17 @@ final class Mixer: ObservableObject {
             }
         }
 
-        // Follow every process's "is playing" flag.
+        // Follow every process's play/pause.
+        knownPlaying = Set(apps.values.flatMap(\.playingObjects))
         let current = Set(apps.values.flatMap(\.processObjects))
         for object in current where watched[object] == nil {
-            watched[object] = observe(object, kAudioProcessPropertyIsRunningOutput)
+            watched[object] = Self.watchedSelectors.map { ($0, observe(object, $0)) }
         }
-        for (object, block) in watched where !current.contains(object) {
-            var address = propAddress(kAudioProcessPropertyIsRunningOutput)
-            AudioObjectRemovePropertyListenerBlock(object, &address, .main, block)
+        for (object, blocks) in watched where !current.contains(object) {
+            for (selector, block) in blocks {
+                var address = propAddress(selector)
+                AudioObjectRemovePropertyListenerBlock(object, &address, .main, block)
+            }
             watched[object] = nil
         }
 
@@ -264,6 +280,13 @@ final class Mixer: ObservableObject {
                 return Row(id: app.key, name: app.name, icon: app.icon,
                            volume: setting.volume, muted: setting.muted, problem: problem)
             }
+    }
+
+    private func pollPlaying() {
+        for object in watched.keys where CA.isRunningOutput(object) != knownPlaying.contains(object) {
+            scheduleRefresh()
+            return
+        }
     }
 
     // MARK: listeners

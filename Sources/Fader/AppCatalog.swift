@@ -7,7 +7,9 @@ struct AudioApp {
     let name: String
     let icon: NSImage
     var processObjects: [AudioObjectID]
-    var isPlaying: Bool
+    /// The members whose output is running right now.
+    var playingObjects: Set<AudioObjectID>
+    var isPlaying: Bool { !playingObjects.isEmpty }
 }
 
 enum AppCatalog {
@@ -37,12 +39,12 @@ enum AppCatalog {
             let (key, name, icon) = identify(pid: pid, owner: owner,
                                              audioBundleID: CA.bundleID(ofProcess: object),
                                              regularApps: regularApps)
-            let playing = CA.isRunningOutput(object)
+            let playing: Set<AudioObjectID> = CA.isRunningOutput(object) ? [object] : []
             if apps[key] == nil {
-                apps[key] = AudioApp(key: key, name: name, icon: icon, processObjects: [object], isPlaying: playing)
+                apps[key] = AudioApp(key: key, name: name, icon: icon, processObjects: [object], playingObjects: playing)
             } else {
                 apps[key]!.processObjects.append(object)
-                apps[key]!.isPlaying = apps[key]!.isPlaying || playing
+                apps[key]!.playingObjects.formUnion(playing)
             }
         }
         return apps
