@@ -27,6 +27,7 @@ call down to 40%, turn the system volume up, and both sound right.
 - Apps at 100% are left alone; Fader only sits in the audio path of apps you turned down
 - Calls don't bury your music: during a FaceTime or WeChat call macOS turns every other app
   down by about 15 dB, and Fader keeps them at the level you chose instead
+- A short guide on first launch, and it can open at login
 - English, 简体中文, 繁體中文, 日本語
 
 ## Requirements
@@ -36,10 +37,24 @@ macOS 14.2 or later.
 ## Install
 
 1. Click **Download for macOS** above to get `Fader.dmg`.
-2. Open it and drag **Fader** onto **Applications**.
+2. Open it and drag **Fader** onto **Applications**. (If you open Fader straight from the disk
+   image instead, it offers to move itself there.)
 3. Open Fader from Applications. A slider icon appears in the menu bar (there is no Dock icon).
 
+The first time, a short guide shows where the icon is, asks for the audio permission and offers
+to open Fader at login. You can change that later from the gear button in the panel, which
+also shows the guide again.
+
+<p align="center"><img src="docs/guide-en.png" width="420" alt="Fader welcome guide"></p>
+
 The app is signed with a Developer ID and notarized by Apple, so it opens without warnings.
+
+**Can't find the icon?** On a MacBook with a notch, a full menu bar hides icons behind the
+notch. Open Fader again (from Applications or Spotlight) and the volume panel opens in a window.
+
+**Updating.** Download the new `Fader.dmg` and replace the copy in Applications, or just open
+the new copy and choose **Move to Applications**. An older Fader that is still running quits by
+itself; only one copy runs at a time.
 
 ### Build from source
 
@@ -59,9 +74,9 @@ With an ad hoc signature macOS may ask for the permission again after every rebu
 
 ### Permission
 
-The first time you turn an app down, macOS asks whether Fader may record system audio. Fader
-needs this to read the app's sound and play it back at a lower volume. Audio is processed on
-your Mac only; nothing is recorded or sent anywhere.
+The guide asks for it; if you skipped that page, macOS asks the first time you turn an app
+down. Fader needs to record system audio to read an app's sound and play it back at a lower
+volume. Audio is processed on your Mac only; nothing is recorded or sent anywhere.
 
 If you denied it: System Settings → Privacy & Security → Screen & System Audio Recording →
 turn on Fader, then click "I've Turned It On" in Fader's panel.
@@ -110,6 +125,11 @@ Fader rather than your terminal:
 | `--selftest --pid N --out f.json` | Tap only process N, step the gain through 1 / 0.5 / 0.25 / 0 / 1 and write the input/output RMS |
 | `--hold --pid N --gain G --out f.json` | Keep a tap on N at gain G until killed (crash tests) |
 | `--snapshot f.png [--demo]` | Render the panel to an image (real apps, or fixed demo rows) |
+| `--guide dir` | Render every page of the welcome guide into `dir`, then click through an invisible guide window with stand-ins for the login item and the move, and write what happened to `dir/result.json` |
+| `--install-into dir [--relaunch]` | Copy the app into `dir` the way "Move to Applications" does, and optionally open that copy |
+| `--login-item [on\|off]` | Print, and optionally change, "Open at Login" |
+
+`-onboardingVersion 0` as an extra argument shows the welcome guide on that launch.
 
 To see when a process is muted or unmuted:
 

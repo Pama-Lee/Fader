@@ -56,6 +56,8 @@ final class Mixer: ObservableObject {
     private var requestingPermission = false
     private var lastPermissionCheck: Date?
     private var refreshScheduled = false
+    /// Fixed content for screenshots and the guide's self-test: never asks the system anything.
+    private var isDemo = false
 
     init() {
         if let data = UserDefaults.standard.data(forKey: Self.settingsKey),
@@ -80,11 +82,12 @@ final class Mixer: ObservableObject {
     }
 
     /// Fixed rows for README screenshots (`--snapshot F.png --demo`): no listeners, no taps.
-    init(demoRows: [Row], outputName: String) {
+    init(demoRows: [Row], outputName: String, permission: AudioCapturePermission.Status = .authorized) {
         settings = [:]
         rows = demoRows
         self.outputName = outputName
-        permission = .authorized
+        self.permission = permission
+        isDemo = true
     }
 
     // MARK: user actions
@@ -106,6 +109,19 @@ final class Mixer: ObservableObject {
         permission = AudioCapturePermission.status()
         problems.removeAll()
         reconcile()
+    }
+
+    /// Shows the system prompt if the user hasn't decided yet (the welcome guide's button).
+    func requestPermission() {
+        guard !isDemo else { return }
+        lastPermissionCheck = nil
+        askPermission()
+    }
+
+    /// Picks up a change made in System Settings; cheap enough to call every second.
+    func refreshPermission() {
+        guard !isDemo else { return }
+        if AudioCapturePermission.status() != permission { recheckPermission() }
     }
 
     /// Unmute everything by removing our taps. Called on quit and on SIGTERM.

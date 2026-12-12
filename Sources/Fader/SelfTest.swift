@@ -12,9 +12,45 @@ import SwiftUI
 ///   --probe --pid N --seconds S --out F     measure what N contributes to the output mix
 ///   --snapshot F.png [--demo]               run the real Mixer for 2 s (or fixed demo rows)
 ///                                           and render the panel
+///   --guide DIR                             render every page of the welcome guide into DIR, then
+///                                           click through a real guide window (kept invisible,
+///                                           with stand-ins for the login item and the move) and
+///                                           write what happened to DIR/result.json
+///   --install-into DIR [--relaunch]         copy this app into DIR the way the guide's "Move to
+///                                           Applications" does, and optionally open that copy
+///   --login-item [on|off]                   print, and optionally change, "Open at Login"
 enum SelfTest {
     static func handle(_ args: [String]) -> Bool {
         if args.contains("--list") { list(); return true }
+        if let dir = value("--guide", args) {
+            MainActor.assumeIsolated { guide(to: URL(fileURLWithPath: dir, isDirectory: true)) }
+            return true
+        }
+        if let dir = value("--install-into", args) {
+            do {
+                let app = try Installer.install(into: URL(fileURLWithPath: dir, isDirectory: true))
+                print("installed", app.path)
+                if args.contains("--relaunch") {
+                    _ = NSApplication.shared
+                    Installer.relaunch(at: app)     // exits
+                }
+            } catch {
+                print("failed:", error.localizedDescription)
+            }
+            return true
+        }
+        if let i = args.firstIndex(of: "--login-item") {
+            print("open at login:", LoginItem.isEnabled ? "on" : "off")
+            if let change = args.dropFirst(i + 1).first, change == "on" || change == "off" {
+                do {
+                    try LoginItem.set(change == "on")
+                } catch {
+                    print("failed:", error.localizedDescription)
+                }
+                print("open at login:", LoginItem.isEnabled ? "on" : "off")
+            }
+            return true
+        }
         if let path = value("--snapshot", args) {
             MainActor.assumeIsolated { snapshot(to: URL(fileURLWithPath: path), demo: args.contains("--demo")) }
             return true
@@ -57,7 +93,7 @@ enum SelfTest {
     // MARK: modes
 
     @MainActor
-    private static func demoMixer() -> Mixer {
+    private static func demoMixer(permission: AudioCapturePermission.Status = .authorized) -> Mixer {
         func row(_ bundleID: String, _ volume: Double, muted: Bool = false) -> Mixer.Row? {
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
             let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
@@ -75,7 +111,102 @@ enum SelfTest {
             row("com.apple.FaceTime", 0.55),
             row("com.apple.Music", 1),
             row("com.apple.Safari", 0.8, muted: true),
-        ].compactMap { $0 }, outputName: speakers)
+        ].compactMap { $0 }, outputName: speakers, permission: permission)
+    }
+
+    @MainActor
+    private static func render<V: View>(_ view: V, to url: URL) {
+        let host = NSHostingView(rootView: view)
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        }
+    }
+
+    @MainActor
+    private static func guide(to dir: URL) {
+        _ = NSApplication.shared
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        // Every page as a picture.
+        let pages: [(String, OnboardingModel.Step, AudioCapturePermission.Status)] = [
+            ("1-move", .move, .unknown), ("2-welcome", .welcome, .unknown),
+            ("3-permission", .permission, .unknown), ("3-permission-denied", .permission, .denied),
+            ("3-permission-allowed", .permission, .authorized), ("4-login", .login, .authorized),
+        ]
+        for (name, step, permission) in pages {
+            let mixer = demoMixer(permission: permission)
+            let model = OnboardingModel(mixer: mixer, steps: [.move, .welcome, .permission, .login],
+                                        openAtLogin: true, startAt: step) { _ in }
+            render(OnboardingView(model: model, mixer: mixer).background(Color(nsColor: .windowBackgroundColor)),
+                   to: dir.appendingPathComponent(name + ".png"))
+        }
+
+        // The real window, kept invisible, with stand-ins for everything it does outside itself.
+        enum Drive { case returnKey, closeButton, notNow }
+        var visitedWindowShot = false
+        func run(steps: [OnboardingModel.Step], _ drive: Drive) -> [String: Any] {
+            var visited: [String] = [], calls: [String] = []
+            var completed: Bool?
+            let actions = OnboardingModel.Actions(
+                setOpenAtLogin: { calls.append("setOpenAtLogin(\($0))") },
+                install: { calls.append("install"); return URL(fileURLWithPath: "/nonexistent/Fader.app") },
+                relaunch: { _ in calls.append("relaunch") },
+                declineMove: { calls.append("declineMove") })
+            let controller = OnboardingWindowController(mixer: demoMixer(), steps: steps, openAtLogin: true,
+                                                        actions: actions) { completed = $0 }
+            controller.window.alphaValue = 0
+            controller.place()
+            controller.window.orderFrontRegardless()
+            wait(0.3)
+            let frame = controller.window.frame, area = controller.window.screen?.visibleFrame ?? .zero
+            let placement = "\(Int(frame.width))x\(Int(frame.height)), "
+                + "\(Int(abs(frame.midX - area.midX))) pt off centre, \(Int(area.maxY - frame.maxY)) pt below the menu bar"
+            // The whole window as it is laid out, title bar included (the page pictures above have none).
+            if visitedWindowShot == false, let whole = controller.window.contentView?.superview,
+               let rep = whole.bitmapImageRepForCachingDisplay(in: whole.bounds) {
+                visitedWindowShot = true
+                whole.cacheDisplay(in: whole.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("window.png"))
+            }
+            for _ in 0..<6 where completed == nil && !calls.contains("relaunch") {
+                visited.append("\(controller.model.step)")
+                switch drive {
+                case .closeButton:
+                    controller.window.performClose(nil)
+                case .notNow where controller.model.step == .move:
+                    controller.model.skipMove()
+                case .returnKey, .notNow:       // the default button
+                    for type in [NSEvent.EventType.keyDown, .keyUp] {
+                        if let key = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [],
+                                                      timestamp: ProcessInfo.processInfo.systemUptime,
+                                                      windowNumber: controller.window.windowNumber, context: nil,
+                                                      characters: "\r", charactersIgnoringModifiers: "\r",
+                                                      isARepeat: false, keyCode: 36) {
+                            controller.window.sendEvent(key)
+                        }
+                    }
+                }
+                wait(0.3)
+            }
+            let result: [String: Any] = ["visited": visited, "calls": calls,
+                                         "completed": completed.map { $0 as Any } ?? NSNull(),
+                                         "windowOpen": controller.window.isVisible, "window": placement]
+            controller.window.close()
+            return result
+        }
+        let all: [OnboardingModel.Step] = [.move, .welcome, .permission, .login]
+        write(["installed, Return key": run(steps: Array(all.dropFirst()), .returnKey),
+               "from disk image, Return key": run(steps: all, .returnKey),
+               "from disk image, Not Now": run(steps: all, .notNow),
+               "update from disk image, Not Now": run(steps: [.move], .notNow),
+               "close button on first page": run(steps: Array(all.dropFirst()), .closeButton),
+               "close button on move page": run(steps: all, .closeButton)],
+              to: dir.appendingPathComponent("result.json"))
     }
 
     @MainActor
@@ -83,16 +214,8 @@ enum SelfTest {
         _ = NSApplication.shared
         let mixer = demo ? demoMixer() : Mixer()
         if !demo { wait(2) }
-        let view = NSHostingView(rootView: PanelView(mixer: mixer)
-            .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 12)))
-        view.frame = NSRect(origin: .zero, size: view.fittingSize)
-        let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.contentView = view
-        view.layoutSubtreeIfNeeded()
-        if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-            view.cacheDisplay(in: view.bounds, to: rep)
-            try? rep.representation(using: .png, properties: [:])?.write(to: url)
-        }
+        render(PanelView(mixer: mixer)
+            .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 12)), to: url)
         print(mixer.diagnostics)
         mixer.shutdown()
     }

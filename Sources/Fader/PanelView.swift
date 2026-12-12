@@ -48,12 +48,40 @@ struct PanelView: View {
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                 Spacer()
+                SettingsMenu()
                 Button("Quit") { NSApp.terminate(nil) }
                     .controlSize(.small)
             }
         }
         .padding(12)
         .frame(width: 320)
+    }
+}
+
+private struct SettingsMenu: View {
+    @State private var openAtLogin = LoginItem.isEnabled
+
+    var body: some View {
+        Menu {
+            Toggle("Open at Login", isOn: Binding(get: { openAtLogin }, set: { enabled in
+                do {
+                    try LoginItem.set(enabled)
+                } catch {
+                    NSLog("Fader: couldn't change the login item: \(error)")
+                }
+                openAtLogin = LoginItem.isEnabled
+            }))
+            Button("Show Welcome Guide…") { AppDelegate.shared?.showOnboarding() }
+        } label: {
+            Image(systemName: "gearshape")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        // The welcome guide or System Settings may have changed it since the panel was last open.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            openAtLogin = LoginItem.isEnabled
+        }
     }
 }
 
